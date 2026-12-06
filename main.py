@@ -9,10 +9,11 @@ clears the evidence bar).
 Method (fitted on the 12 public practice snapshots, leave-one-case-out
 mean score 0.63, 11/12 passing at bar 0.4):
   * Each game gets 20 features: recent daily level (log of the last-3-day
-    mean and of the last day), growth slopes (log-linear fit over all days
-    and over the last 7 days, both restricted to non-zero days so new
-    launches are not inflated by leading zeros), the level of the last 3
-    days against the daily rate the game still needs to reach 100k visits,
+    mean over days with visits, and of the last day), growth slopes
+    (log-linear fit over all days and over the last 7 days, both restricted
+    to non-zero days so new launches are not inflated by leading zeros),
+    the level of the last 3 days against the daily rate the game still
+    needs to reach 100k visits,
     favorites share, session length, age, total visits, spike shape,
     day-to-day consistency, and two snapshot-level "platform drift"
     features (median slope and median 7-day growth over all games).
@@ -132,7 +133,15 @@ def _game_stats(game):
     nz = sum(1 for x in daily if x > 0)
     mean_all = sum(daily) / n if n else 0.0
     last = daily[-1] if n else 0.0
-    last3 = sum(daily[-3:]) / 3.0 if n >= 3 else mean_all
+    # Recent level: the mean over the last up-to-3 days WITH visits, not
+    # the last 3 calendar days divided by 3. A new launch whose last 3
+    # calendar days hold only one day of visits (e.g. [0, 0, 525]) has a
+    # run-rate of 525/day, not 175/day; dividing by 3 deflates its level
+    # and, worse, makes last/last3 look like a 3x one-day spike. Same
+    # non-zero-days rationale as the slopes below. Look back at most 7
+    # days so a stale burst cannot pose as the current level.
+    _nz_tail = [x for x in daily[-7:] if x > 0][-3:]
+    last3 = (sum(_nz_tail) / len(_nz_tail)) if _nz_tail else mean_all
     first3 = sum(daily[:3]) / 3.0 if n >= 3 else mean_all
     first7 = sum(daily[:7]) / 7.0 if n >= 7 else mean_all
     last7 = sum(daily[-7:]) / 7.0 if n >= 7 else mean_all
